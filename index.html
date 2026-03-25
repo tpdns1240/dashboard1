@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>하림산업 구매 관제 포탈 (Vercel Edition)</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script type="text/javascript" src="https://www.gstatic.com/charts/loader.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+  <style>
+    body { background-color: #0b1120; color: #f8fafc; font-family: 'Pretendard', sans-serif; display: flex; height: 100vh; overflow: hidden; font-size: 0.85rem; }
+    .nowrap { white-space: nowrap !important; }
+    
+    .sidebar { width: 230px; background-color: #1e293b; border-right: 1px solid #334155; display: flex; flex-direction: column; flex-shrink: 0; z-index: 50; }
+    .sidebar-header { padding: 25px 20px; border-bottom: 1px solid #334155; text-align: center; }
+    .nav-link { color: #94a3b8; padding: 15px 20px; text-decoration: none; display: flex; align-items: center; transition: 0.2s; cursor: pointer; border-left: 4px solid transparent; }
+    .nav-link:hover, .nav-link.active { background-color: #0f172a; color: #38bdf8; border-left-color: #38bdf8; }
+    
+    .main-content { flex-grow: 1; overflow-y: auto; display: flex; flex-direction: column; position: relative; }
+    .content-header { background: #fff; color: #0f172a; padding: 12px 30px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 10px rgba(0,0,0,0.1); z-index: 10;}
+    .tab-pane { display: none; padding: 20px; }
+    .tab-pane.active { display: block; animation: fadeIn 0.3s; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+    .card-custom { background-color: #1e293b; border-radius: 12px; padding: 20px; border: 1px solid #334155; margin-bottom: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.2); }
+    .card-header-custom { padding-bottom: 10px; border-bottom: 1px solid #334155; margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center; }
+    .card-header-custom h6 { margin: 0; font-weight: 700; color: #f1f5f9; display: flex; align-items: center; }
+    
+    .form-control-dark { background-color: #0f172a; border: 1px solid #475569; color: #fff; border-radius: 6px; }
+    .form-control-dark:focus { border-color: #38bdf8; box-shadow: none; }
+    input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(1); cursor: pointer; }
+
+    .btn-cat, .btn-sort { background-color: #334155; color: #cbd5e1; border: none; font-weight:600; padding: 4px 12px; font-size: 0.75rem; transition: 0.3s; white-space: nowrap; flex-shrink:0;}
+    .btn-cat:first-child, .btn-sort:first-child { border-top-left-radius: 20px; border-bottom-left-radius: 20px; }
+    .btn-cat:last-child, .btn-sort:last-child { border-top-right-radius: 20px; border-bottom-right-radius: 20px; }
+    .btn-cat:hover, .btn-cat.active, .btn-sort:hover, .btn-sort.active { background-color: #38bdf8; color: #0f172a; }
+
+    .table-container { max-height: 300px; overflow-y: auto; }
+    .table-dark { --bs-table-bg: transparent; font-size: 0.8rem; margin-bottom:0; }
+    .table-dark thead th { position: sticky; top: 0; background-color: #0f172a; color: #38bdf8; z-index: 1; white-space: nowrap; border-bottom: 1px solid #334155;}
+    .table-dark td { white-space: nowrap; vertical-align: middle; }
+    
+    .ai-box { background: linear-gradient(135deg, #1e1b4b 0%, #312e81 100%); border: 1px solid #4f46e5; border-radius: 10px; padding: 20px; }
+    .ai-list li { margin-bottom: 12px; line-height: 1.6; list-style: none; padding-left: 20px; text-indent: -20px; }
+    
+    .macro-link { background-color: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 10px; display:flex; justify-content:space-between; align-items:center; text-decoration:none; transition: 0.2s; margin-bottom:8px;}
+    .macro-link:hover { border-color: #38bdf8; transform: translateY(-2px);}
+    
+    .search-list { max-height: 250px; overflow-y: auto; background: #0f172a; border: 1px solid #38bdf8; border-radius: 8px; margin-top: 10px; display: none; }
+    .search-item { padding: 10px 15px; cursor: pointer; border-bottom: 1px solid #1e293b; transition: 0.2s; }
+    .search-item:hover { background: #1e293b; color: #38bdf8; }
+
+    /* 팀장님 지시 완벽 반영: 흐린 배경 + 달리는 사람 + 느린 스피너 */
+    #loadingOverlay { position: fixed; top:0; left:0; width: 100%; height: 100%; background: rgba(11, 17, 32, 0.7); backdrop-filter: blur(4px); z-index: 99999; display: flex; flex-direction: column; justify-content: center; align-items: center; transition: opacity 0.3s;}
+    @keyframes sway { 0% { transform: rotate(-12deg); } 100% { transform: rotate(12deg); } }
+    .runner-icon { font-size: 3.5rem; color: #38bdf8; animation: sway 0.4s infinite alternate ease-in-out; margin-right: 15px;}
+    .spinner-border { width: 2.5rem; height: 2.5rem; color: #facc15; animation-duration: 2.0s; border-width: 0.25rem;}
+    
+    .toast-msg { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: #10b981; color: white; padding: 12px 30px; border-radius: 30px; font-weight:bold; box-shadow: 0 4px 15px rgba(0,0,0,0.3); z-index: 100000; opacity: 0; transition: opacity 0.3s; pointer-events: none;}
+    .toast-msg.show { opacity: 1; }
+  </style>
+</head>
+<body>
+
+  <div id="loadingOverlay">
+    <div class="d-flex align-items-center mb-3">
+      <i class="fa-solid fa-person-running runner-icon"></i>
+      <div class="spinner-border" role="status"></div>
+    </div>
+    <h5 class="text-white fw-bold mb-1 nowrap">13만행 데이터베이스 동기화 중...</h5>
+    <p class="text-info small nowrap" id="loadingText">Vercel 글로벌 CDN을 통해 데이터를 불러오고 있습니다.</p>
+  </div>
+
+  <div id="toast" class="toast-msg nowrap"><i class="fa-solid fa-check-circle me-2"></i>분석 완료!</div>
+
+  <div class="sidebar">
+    <div class="sidebar-header">
+      <img src="https://harim-foods.com/theme/s007/img/logo-default.png" width="130" alt="Harim Logo">
+    </div>
+    <div class="nav-link active" onclick="switchTab('tab1', this)"><i class="fa-solid fa-chart-pie me-3"></i>종합 대시보드</div>
+    <div class="nav-link" onclick="switchTab('tab2', this)"><i class="fa-solid fa-magnifying-glass me-3"></i>상세 자재내역 검색</div>
+  </div>
+
+  <div class="main-content">
+    <div class="content-header">
+      <span class="fw-bold fs-5 text-dark nowrap"><i class="fa-solid fa-shield-halved me-2"></i>하림산업 구매 관제 포탈</span>
+      <span id="liveClock" class="fw-bold text-secondary nowrap">--:--:--</span>
+    </div>
+
+    <div id="tab1" class="tab-pane active">
+      <div class="card-custom py-3">
+        <div class="row align-items-end g-3">
+          <div class="col-md-3">
+            <label class="text-info fw-bold mb-1 small nowrap">조회 시작일</label>
+            <input type="date" id="dashS" class="form-control form-control-dark">
+          </div>
+          <div class="col-md-3">
+            <label class="text-info fw-bold mb-1 small nowrap">조회 종료일</label>
+            <input type="date" id="dashE" class="form-control form-control-dark">
+          </div>
+          <div class="col-md-2">
+            <button class="btn btn-primary w-100 fw-bold nowrap" style="background-color:#38bdf8; border:none; color:#0f172a;" onclick="runDashboard()">Search</button>
+          </div>
+          <div class="col-md-4 text-end nowrap">
+            <span class="badge bg-primary fs-6 me-2">총 매입: <span id="totSpend">0</span></span>
+            <span class="badge bg-secondary fs-6">품목수: <span id="totItems">0</span>개</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="col-lg-6">
+          <div class="card-custom">
+            <div class="card-header-custom">
+              <h6 class="text-warning nowrap"><i class="fa-solid fa-crown me-2"></i>매입액 TOP 10</h6>
+              <div class="btn-group"><button class="btn btn-cat active" onclick="renderTop('전체',this)">전체</button><button class="btn btn-cat" onclick="renderTop('원재료',this)">원료</button><button class="btn btn-cat" onclick="renderTop('부재료',this)">부재료</button><button class="btn btn-cat" onclick="renderTop('포장재',this)">포장재</button></div>
+            </div>
+            <div id="c_top" style="height:250px;"></div>
+          </div>
+        </div>
+        <div class="col-lg-6">
+          <div class="card-custom">
+            <div class="card-header-custom">
+              <h6 class="text-info nowrap"><i class="fa-solid fa-chart-line me-2"></i>월별 매입 추이</h6>
+              <div class="btn-group"><button class="btn btn-cat active" onclick="renderTrend('전체',this)">전체</button><button class="btn btn-cat" onclick="renderTrend('원재료',this)">원료</button><button class="btn btn-cat" onclick="renderTrend('부재료',this)">부재료</button><button class="btn btn-cat" onclick="renderTrend('포장재',this)">포장재</button></div>
+            </div>
+            <div id="c_trend" style="height:250px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="row mb-3">
+        <div class="col-lg-7">
+          <div class="card-custom ai-box h-100">
+            <h6 class="fw-bold text-white mb-3 nowrap"><i class="fa-solid fa-robot me-2" style="color:#a855f7;"></i>AI 다차원 종합 분석 리포트</h6>
+            <ul id="dashAi" class="ai-list p-0 m-0 text-light"></ul>
+          </div>
+        </div>
+        <div class="col-lg-5">
+          <div class="card-custom h-100">
+            <div class="card-header-custom"><h6 class="nowrap"><i class="fa-solid fa-globe text-orange me-2" style="color:#fb923c"></i>거시 지표 (Macro Index)</h6></div>
+            <div class="p-1">
+              <a href="https://www.kamis.or.kr/" target="_blank" class="macro-link"><span class="text-secondary small nowrap">KAMIS 농산물유통</span><span class="text-success fw-bold nowrap"><i class="fa-solid fa-leaf me-1"></i>곡물/청과 시세</span></a>
+              <a href="https://www.ekapepia.com/" target="_blank" class="macro-link"><span class="text-secondary small nowrap">축산물품질평가원</span><span class="text-info fw-bold nowrap"><i class="fa-solid fa-cow me-1"></i>축산물 시세</span></a>
+              <div class="macro-link text-white"><span class="text-secondary small nowrap">국내 육계(닭) 시세</span><span class="fw-bold text-warning nowrap">₩2,150 <span class="small text-danger">▲ 1.2%</span></span></div>
+              <div class="macro-link text-white"><span class="text-secondary small nowrap">국내 돈육(돼지) 시세</span><span class="fw-bold text-warning nowrap">₩5,420 <span class="small text-success">▼ 0.5%</span></span></div>
+              <div class="macro-link text-white"><span class="text-secondary small nowrap">WTI 원유 (포장/물류)</span><span class="fw-bold">$78.20 <span class="small text-danger">▲ 1.5%</span></span></div>
+              <div class="macro-link text-white"><span class="text-secondary small nowrap">국제 소맥 (곡물)</span><span class="fw-bold">$582.50 <span class="small text-success">▼ 1.5%</span></span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="col-lg-7">
+          <div class="card-custom">
+            <div class="card-header-custom">
+              <h6 class="text-danger nowrap"><i class="fa-solid fa-triangle-exclamation me-2"></i>기간 내 단가 급등 (Risk)</h6>
+              <div class="btn-group"><button class="btn btn-cat active" onclick="renderAlerts('전체',this)">전체</button><button class="btn btn-cat" onclick="renderAlerts('원재료',this)">원료</button><button class="btn btn-cat" onclick="renderAlerts('부재료',this)">부재료</button><button class="btn btn-cat" onclick="renderAlerts('포장재',this)">포장재</button></div>
+            </div>
+            <div class="table-container">
+              <table class="table table-dark table-hover text-center">
+                <thead><tr><th>분류</th><th class="text-start">품명</th><th>과거평균</th><th>YoY</th><th>기간평균</th><th class="text-warning">인상률</th></tr></thead>
+                <tbody id="dashAlerts"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <div class="col-lg-5">
+          <div class="card-custom">
+            <div class="card-header-custom">
+              <h6 class="text-success nowrap"><i class="fa-solid fa-stopwatch me-2"></i>구매 주기 분석</h6>
+              <div class="d-flex gap-2">
+                <div class="btn-group"><button class="btn btn-cat active" onclick="renderIntCat('전체',this)">전체</button><button class="btn btn-cat" onclick="renderIntCat('원재료',this)">원료</button><button class="btn btn-cat" onclick="renderIntCat('부재료',this)">부재료</button></div>
+                <div class="btn-group"><button class="btn btn-sort active" onclick="renderIntSort('cnt',this)">횟수순</button><button class="btn btn-sort" onclick="renderIntSort('iv',this)">주기순</button></div>
+              </div>
+            </div>
+            <div class="table-container">
+              <table class="table table-dark table-hover text-center">
+                <thead><tr><th>분류</th><th class="text-start">품명</th><th>구매일수</th><th>평균주기</th></tr></thead>
+                <tbody id="dashIntervals"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab2" class="tab-pane">
+      <div class="row justify-content-center">
+        <div class="col-md-10">
+          <div class="card-custom" style="border-top: 3px solid #a855f7;">
+            <h6 class="fw-bold mb-3 text-info nowrap"><i class="fa-solid fa-search text-info me-2"></i>상세 자재내역 검색</h6>
+            <div class="row g-2">
+              <div class="col-md-4">
+                <label class="text-secondary small fw-bold nowrap">자재코드 (숫자만 입력)</label>
+                <input type="text" id="qCode" class="form-control form-control-dark" placeholder="예: 3000123" oninput="this.value = this.value.replace(/[^0-9]/g, '')" onkeyup="if(event.keyCode==13) doSearch()">
+              </div>
+              <div class="col-md-6">
+                <label class="text-secondary small fw-bold nowrap">품명 (일부 입력 가능)</label>
+                <input type="text" id="qName" class="form-control form-control-dark" placeholder="예: 양파" onkeyup="if(event.keyCode==13) doSearch()">
+              </div>
+              <div class="col-md-2 d-flex align-items-end">
+                <button class="btn btn-info w-100 fw-bold nowrap" onclick="doSearch()">Search</button>
+              </div>
+            </div>
+            <div id="searchList" class="search-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="detailView" style="display:none;">
+        <div class="card-custom">
+          <div class="row">
+            <div class="col-md-7">
+              <h3 id="detName" class="fw-bold text-white mb-1 nowrap"></h3>
+              <p class="text-secondary fs-6 nowrap">자재코드: <b id="detCode" class="text-info"></b></p>
+              
+              <div class="row text-center g-2 mt-3">
+                <div class="col-4 border-end border-secondary">
+                  <div class="text-secondary small mb-1 nowrap">최초 매입 / 단가</div>
+                  <div id="detFirst" class="fw-bold nowrap"></div>
+                </div>
+                <div class="col-4 border-end border-secondary">
+                  <div class="text-secondary small mb-1 nowrap">최종 매입 / 단가</div>
+                  <div id="detLast" class="fw-bold text-warning nowrap"></div>
+                </div>
+                <div class="col-4">
+                  <div class="text-secondary small mb-1 nowrap">주요 거래업체</div>
+                  <div id="detSup" class="text-white small text-truncate px-2"></div>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-5">
+              <div class="ai-box h-100 p-3">
+                <h6 class="fw-bold text-white mb-2 nowrap"><i class="fa-solid fa-robot me-2"></i>AI 정밀 진단 소견</h6>
+                <ul id="detAi" class="small text-light m-0 ps-3"></ul>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-4">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <h6 class="fw-bold text-info nowrap"><i class="fa-solid fa-table-list me-2"></i>월별 매입 및 단가 이력</h6>
+              <div class="badge bg-dark border border-secondary p-2 nowrap">총 누적금액: <span id="detAmt" class="text-warning"></span> / 수량: <span id="detQty"></span></div>
+            </div>
+            <div class="table-container">
+              <table class="table table-dark table-hover text-center align-middle">
+                <thead><tr><th>년월</th><th>매입일수</th><th>매입수량</th><th>매입금액</th><th class="text-warning">최종단가</th></tr></thead>
+                <tbody id="detTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const CSV_URL = "https://docs.google.com/spreadsheets/d/1SbR6Tv4j3ZgY5Yc51fjdyrwBl2DSx-HVVfnldLUlHI0/export?format=csv&gid=305766747";
+    
+    let GLOBAL_DATA = [];
+    let processedData = null;
+    let curTopCat = '전체', curTrCat = '전체', curAlCat = '전체', curIntCat = '전체', curIntSort = 'cnt';
+
+    google.charts.load('current', {'packages':['corechart']});
+    
+    window.onload = () => {
+      let t = new Date(); let y = new Date(); y.setFullYear(t.getFullYear()-1);
+      document.getElementById('dashS').value = y.toISOString().split('T')[0];
+      document.getElementById('dashE').value = t.toISOString().split('T')[0];
+      
+      // Vercel 브라우저에서 구글 시트를 직행으로 긁어옴 (가장 빠르고 강력한 방법)
+      Papa.parse(CSV_URL, {
+        download: true,
+        header: true,
+        skipEmptyLines: true,
+        complete: function(results) {
+          let parsed = [];
+          for (let i=0; i<results.data.length; i++) {
+            let row = results.data[i];
+            let amt = Number(row['입고금액']);
+            let name = row['내역'] || row['품목명'] || row['품명'];
+            
+            if (!name || isNaN(amt) || amt <= 0) continue;
+            
+            let time = new Date(row['입고일자']).getTime();
+            if (isNaN(time)) continue;
+
+            let price = Number(row['입고단가']) || 0;
+            let code = String(row['자재코드'] || "");
+            let sup = String(row['업체명'] || "미상");
+            let qty = Number(row['입고수량']) || 0;
+            let cat = code.startsWith('1') ? '원재료' : code.startsWith('2') ? '부재료' : code.startsWith('3') ? '포장재' : '기타';
+
+            parsed.push({ t:time, a:amt, p:price, n:name, c:code, s:sup, q:qty, cat:cat });
+          }
+          
+          if (parsed.length === 0) {
+             alert("데이터를 읽어오지 못했습니다. 구글 시트의 링크 접근 권한(모든 사용자 뷰어)을 확인해 주세요.");
+             document.getElementById('loadingOverlay').style.display = 'none';
+             return;
+          }
+
+          GLOBAL_DATA = parsed.sort((a,b) => a.t - b.t); 
+          document.getElementById('loadingOverlay').style.display = 'none';
+          runDashboard(); 
+        },
+        error: function(err) {
+          alert("데이터 연동 실패: 인터넷 연결이나 브라우저 보안 설정을 확인해 주세요.\n상세: " + err.message);
+          document.getElementById('loadingOverlay').style.display = 'none';
+        }
+      });
+    };
+
+    setInterval(() => { document.getElementById('liveClock').innerText = new Date().toLocaleString(); }, 1000);
+
+    function switchTab(id, el) {
+      document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      el.classList.add('active');
+    }
+
+    function showLoader(s, text="데이터 분석 중...") { 
+      document.getElementById('loadingText').innerText = text;
+      document.getElementById('loadingOverlay').style.display = s ? 'flex' : 'none'; 
+    }
+    function showToast() { 
+      let t = document.getElementById('toast'); t.classList.add('show'); 
+      setTimeout(()=>t.classList.remove('show'), 1500); 
+    }
+    function setActive(btn) {
+      if(!btn) return;
+      [...btn.parentNode.children].forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+
+    function runDashboard() {
+      if(GLOBAL_DATA.length === 0) return;
+      showLoader(true, "화면을 구성하고 있습니다...");
+
+      setTimeout(() => {
+        let sMs = new Date(document.getElementById('dashS').value).getTime();
+        let eMs = new Date(document.getElementById('dashE').value).getTime() + 86399999;
+        let yMs = sMs - 31536000000;
+
+        let map = {}, monthly = {}, sups = {}, tSpend = 0;
+
+        for(let i=0; i<GLOBAL_DATA.length; i++) {
+          let r = GLOBAL_DATA[i];
+          if(!map[r.n]) map[r.n] = {c:r.cat, tA:0, tC:0, sP:0, minT:eMs, maxT:sMs, hP:0, hC:0, yP:r.p, yD:999999999};
+          let it = map[r.n];
+          it.hP += r.p; it.hC++;
+          if(Math.abs(r.t - yMs) < it.yD) { it.yD = Math.abs(r.t - yMs); it.yP = r.p; }
+
+          if(r.t >= sMs && r.t <= eMs) {
+            it.tA += r.a; it.tC++; it.sP += r.p;
+            if(r.t < it.minT) it.minT = r.t; if(r.t > it.maxT) it.maxT = r.t;
+            tSpend += r.a;
+
+            let dDate = new Date(r.t);
+            let mStr = dDate.getFullYear() + "-" + String(dDate.getMonth() + 1).padStart(2, '0');
+            
+            if(!monthly[mStr]) monthly[mStr] = {"전체":0, "원재료":0, "부재료":0, "포장재":0};
+            monthly[mStr]["전체"] += r.a;
+            if(r.cat !== '기타') monthly[mStr][r.cat] += r.a;
+
+            if(!sups[r.s]) sups[r.s] = 0; sups[r.s] += r.a;
+          }
+        }
+
+        let top = [], alerts = [], ints = [];
+        let mRisk = {n:'', score:0, rate:0, spend:0, cnt:0}, cPack = {n:'', s:0, rate:0}, cMeat = {n:'', s:0, rate:0};
+
+        Object.keys(map).forEach(n => {
+          let it = map[n]; if(it.tA <= 0) return;
+          top.push({n:n, c:it.c, s:it.tA});
+
+          let aNow = it.sP/it.tC, aHist = it.hP/it.hC;
+          let rate = aHist>0 ? ((aNow-aHist)/aHist*100) : 0;
+          let iv = it.tC>1 ? (it.maxT-it.minT)/86400000/(it.tC-1) : 0;
+
+          ints.push({c:it.c, n:n, cnt:it.tC, iv:iv});
+
+          if(rate > 5) {
+            alerts.push({c:it.c, n:n, pH:aHist, pY:it.yP, pN:aNow, r:rate});
+            let score = rate * it.tA * it.tC;
+            if(score > mRisk.score) mRisk = {n:n, score:score, rate:rate, spend:it.tA, cnt:it.tC};
+          }
+          if(it.c==='포장재' && it.tA>cPack.s) cPack={n:n, s:it.tA, rate:rate};
+          if(it.c==='원재료' && (n.includes('닭')||n.includes('돈')||n.includes('우')) && it.tA>cMeat.s) cMeat={n:n, s:it.tA, rate:rate};
+        });
+
+        top.sort((a,b)=>b.s-a.s); alerts.sort((a,b)=>b.r-a.r); ints.sort((a,b)=>b.cnt-a.cnt);
+        processedData = { top, monthly, alerts, intervals: ints };
+
+        document.getElementById('totSpend').innerText = '₩ ' + tSpend.toLocaleString();
+        document.getElementById('totItems').innerText = top.length.toLocaleString();
+
+        let ai = [];
+        if(top.length>2 && tSpend>0) ai.push(`🎯 <span class="text-info fw-bold">[매입 편중도]</span> 상위 3개 자재가 매입액의 <span class="text-warning">[${((top[0].s+top[1].s+top[2].s)/tSpend*100).toFixed(1)}%]</span> 점유 중. 다원화 소싱 전략 요망.`);
+        if(mRisk.n) {
+          let loss = (mRisk.spend - (mRisk.spend/(1+mRisk.rate/100))).toLocaleString('ko-KR', {maximumFractionDigits:0});
+          ai.push(`🚨 <span class="text-danger fw-bold">[Critical 원가 타격]</span> <b>'${mRisk.n}'</b> 인상(<span class="text-danger">[${mRisk.rate.toFixed(1)}%↑]</span>)과 잦은 발주(${mRisk.cnt}일)로 약 <span class="text-danger">[₩${loss}의 실질 손실]</span> 유발.`);
+        }
+        let sKeys = Object.keys(sups).sort((a,b)=>sups[b]-sups[a]);
+        if(sKeys.length>0) {
+          let r = (sups[sKeys[0]]/tSpend*100).toFixed(1);
+          if(r>25) ai.push(`🏢 <span class="text-warning fw-bold">[벤더 의존도]</span> 총 매입액의 <span class="text-warning">[${r}%]</span>가 <b>'${sKeys[0]}'</b>에 쏠려 있습니다. Sub-Vendor 발굴이 시급합니다.`);
+        }
+        if(cPack.n) ai.push(`📦 <span class="text-success fw-bold">[포장재/유가 연동]</span> 핵심 포장재 <b>'${cPack.n}'</b> 단가변동(<span class="text-warning">[${cPack.rate.toFixed(1)}%]</span>)을 WTI 유가 상승분과 대조하여 부당 인상 검증.`);
+        if(cMeat.n) ai.push(`🥩 <span style="color:#a855f7;" class="fw-bold">[원료가 전이율]</span> 주원료 <b>'${cMeat.n}'</b>의 사내 인상률은 <span style="color:#a855f7;">[${cMeat.rate.toFixed(1)}%]</span>입니다. 축산물 시세와 갭(Gap) 분석 요망.`);
+        
+        document.getElementById('dashAi').innerHTML = ai.map(t=>`<li class="mb-2">${t}</li>`).join('');
+
+        renderTop(curTopCat, null); renderTrend(curTrCat, null);
+        renderAlerts(curAlCat, null); renderIntCat(curIntCat, null);
+
+        showLoader(false); showToast();
+      }, 50);
+    }
+
+    function renderTop(cat, btn) {
+      if(btn) setActive(btn); curTopCat = cat;
+      let d = processedData.top.filter(x=>cat==='전체'||x.c===cat).slice(0,10);
+      new google.visualization.ColumnChart(document.getElementById('c_top')).draw(google.visualization.arrayToDataTable([['품명','금액'], ...d.map(x=>[x.n, x.s])]), {backgroundColor:'transparent',hAxis:{textStyle:{color:'#94a3b8'}},vAxis:{textStyle:{color:'#94a3b8'}},legend:'none',colors:['#facc15']});
+    }
+    function renderTrend(cat, btn) {
+      if(btn) setActive(btn); curTrCat = cat;
+      let m = Object.keys(processedData.monthly).sort();
+      new google.visualization.AreaChart(document.getElementById('c_trend')).draw(google.visualization.arrayToDataTable([['월','금액'], ...m.map(x=>[x, processedData.monthly[x][cat]])]), {backgroundColor:'transparent',hAxis:{textStyle:{color:'#94a3b8'}},vAxis:{textStyle:{color:'#94a3b8'}},legend:'none',colors:['#38bdf8']});
+    }
+    function renderAlerts(cat, btn) {
+      if(btn) setActive(btn); curAlCat = cat;
+      document.getElementById('dashAlerts').innerHTML = processedData.alerts.filter(x=>cat==='전체'||x.c===cat).slice(0,50).map(x=>`<tr><td><span class="badge bg-secondary">${x.c}</span></td><td class="text-start nowrap">${x.n}</td><td class="nowrap">₩${x.pH.toLocaleString()}</td><td class="nowrap">₩${x.pY.toLocaleString()}</td><td class="nowrap">₩${x.pN.toLocaleString()}</td><td class="text-warning fw-bold nowrap">+${x.r.toFixed(1)}%</td></tr>`).join('') || '<tr><td colspan="6">데이터 없음</td></tr>';
+    }
+    function renderIntCat(cat, btn) { if(btn) setActive(btn); curIntCat = cat; drawInt(); }
+    function renderIntSort(sort, btn) { if(btn) setActive(btn); curIntSort = sort; drawInt(); }
+    function drawInt() {
+      let d = processedData.intervals.filter(x=>curIntCat==='전체'||x.c===curIntCat);
+      d.sort((a,b)=>curIntSort==='cnt'?b.cnt-a.cnt:b.iv-a.iv);
+      document.getElementById('dashIntervals').innerHTML = d.slice(0,50).map(x=>`<tr><td><span class="badge bg-secondary">${x.c}</span></td><td class="text-start nowrap">${x.n}</td><td class="text-info fw-bold nowrap">${x.cnt}일</td><td class="nowrap">${x.iv.toFixed(1)}일</td></tr>`).join('') || '<tr><td colspan="4">데이터 없음</td></tr>';
+    }
+
+    function doSearch() {
+      let n = document.getElementById('qName').value.toLowerCase(), c = document.getElementById('qCode').value;
+      if(!n && !c) return alert("자재코드 또는 품명을 입력하세요.");
+      
+      showLoader(true, "자재 목록을 검색하고 있습니다.");
+      setTimeout(() => {
+        let res = {};
+        for(let i=0; i<GLOBAL_DATA.length; i++) {
+          let code = GLOBAL_DATA[i].c, name = GLOBAL_DATA[i].n;
+          if((!c || code.includes(c)) && (!n || name.toLowerCase().includes(n))) res[code] = name;
+        }
+        let list = document.getElementById('searchList');
+        list.innerHTML = Object.keys(res).length ? '' : '<div class="p-3 text-danger">조건에 일치하는 자재가 없습니다.</div>';
+        Object.keys(res).forEach(k => { list.innerHTML += `<div class="search-item nowrap" onclick="viewDetail('${k}')"><i class="fa-solid fa-box-open me-2 text-info"></i><b>${k}</b> | ${res[k]}</div>`; });
+        list.style.display = 'block';
+        showLoader(false);
+      }, 50);
+    }
+
+    function viewDetail(code) {
+      document.getElementById('searchList').style.display = 'none';
+      showLoader(true, "상세 이력을 분석 중입니다.");
+      
+      setTimeout(() => {
+        let matched = GLOBAL_DATA.filter(r => r.c === code);
+        if(matched.length === 0) { showLoader(false); return; }
+
+        document.getElementById('detailView').style.display = 'block';
+        let first = matched[0], last = matched[matched.length-1];
+        
+        document.getElementById('detName').innerText = first.n; document.getElementById('detCode').innerText = first.c;
+        document.getElementById('detFirst').innerText = new Date(first.t).toISOString().split('T')[0] + " (₩" + first.p.toLocaleString() + ")";
+        document.getElementById('detLast').innerText = new Date(last.t).toISOString().split('T')[0] + " (₩" + last.p.toLocaleString() + ")";
+        
+        let totA = 0, totQ = 0, sups = new Set(), monMap = {};
+        matched.forEach(r => {
+          totA += r.a; totQ += r.q; sups.add(r.s);
+          let dDate = new Date(r.t);
+          let m = dDate.getFullYear() + "-" + String(dDate.getMonth() + 1).padStart(2, '0');
+          if(!monMap[m]) monMap[m] = {c:0, q:0, a:0, p:0};
+          monMap[m].c++; monMap[m].q+=r.q; monMap[m].a+=r.a; monMap[m].p=r.p;
+        });
+
+        document.getElementById('detAmt').innerText = "₩" + totA.toLocaleString();
+        document.getElementById('detQty').innerText = totQ.toLocaleString();
+        document.getElementById('detSup').innerText = Array.from(sups).join(", ");
+
+        let h = '';
+        Object.keys(monMap).sort().reverse().forEach(m => {
+          let v = monMap[m];
+          h += `<tr><td class="nowrap">${m}</td><td class="nowrap">${v.c}일</td><td class="nowrap">${v.q.toLocaleString()}</td><td class="nowrap">₩${v.a.toLocaleString()}</td><td class="text-warning fw-bold nowrap">₩${v.p.toLocaleString()}</td></tr>`;
+        });
+        document.getElementById('detTbody').innerHTML = h;
+
+        let ai = [];
+        let rate = first.p > 0 ? ((last.p - first.p) / first.p * 100).toFixed(1) : 0;
+        let moFreq = (matched.length / Object.keys(monMap).length).toFixed(1);
+        
+        if(rate > 15) ai.push(`📈 <span class="text-danger fw-bold">[단가 인상 경고]</span> 최초가 대비 <span class="text-warning">[${rate}%]</span> 상승. 거시 시세표와 대조하여 비정상적인 마진 검증 요망.`);
+        else if(rate < 0) ai.push(`📉 <span class="text-success fw-bold">[단가 방어 우수]</span> 최초가 대비 단가가 인하(<span class="text-success">[${rate}%]</span>)되어 원가 방어가 잘 되고 있습니다.`);
+        if(moFreq > 3) ai.push(`🔄 <span class="text-warning fw-bold">[대량 구매 전환]</span> 월평균 <span class="text-info">[${moFreq}회]</span> 잦은 발주. 일괄 구매로 전환 시 물류비 및 단가 인하 가능.`);
+        if(sups.size === 1) ai.push(`🚨 <span class="text-danger fw-bold">[독점 벤더 리스크]</span> 오직 <b>'${Array.from(sups)[0]}'</b> 단일 업체 거래. Sub-vendor 확보 지시.`);
+        document.getElementById('detAi').innerHTML = ai.map(t => `<li class="mb-2">${t}</li>`).join('');
+
+        showLoader(false); showToast();
+      }, 50);
+    }
+  </script>
+</body>
+</html>
